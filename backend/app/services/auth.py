@@ -3,7 +3,8 @@ import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 import bcrypt
-from jose import JWTError, jwt
+import jwt
+from jwt import InvalidTokenError
 from app.config import settings
 from app.logging_config import get_logger
 
@@ -85,7 +86,7 @@ def verify_access_token(token: str) -> Optional[str]:
             
         return user_id
         
-    except JWTError as e:
+    except InvalidTokenError as e:
         logger.warning("jwt_decode_failed", error=str(e))
         return None
 

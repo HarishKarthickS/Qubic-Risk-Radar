@@ -14,6 +14,8 @@ If a database is already stamped 004, manually repaired, or was created with `cr
 
 ## Verification and remaining gates
 
-Eight backend tests exercise the real ASGI routes and SQL statements in an isolated in-memory database, including tenant boundaries, evidence, signatures, thresholds, and cooldowns. Frontend and landing builds pass; both npm audits have zero findings. CI additionally runs fresh and upgrade/downgrade/re-upgrade checks on disposable PostgreSQL and confirms incident/evidence preservation.
+Sixteen backend tests exercise real ASGI routes and SQL statements in an isolated in-memory database, tenant boundaries, evidence, signatures, thresholds, cooldowns, token compatibility, and the Gemini SDK contract with provider fixtures. Invalid or out-of-range AI output is rejected without storing an invented detection. Frontend and landing builds pass; both npm audits have zero findings. The patched, pinned Python environment also has zero reported pip-audit findings. CI runs fresh and upgrade/downgrade/re-upgrade checks on disposable PostgreSQL and confirms incident/evidence preservation.
 
-Production remains gated on that PostgreSQL CI result, a real staging ingest-to-triage flow, provider delivery tests, and a separate audit/update of the older Python dependency stack. No production database, notification, or paid provider was changed.
+Authentication now uses PyJWT with the existing configured algorithm and secret. Optional Gemini analysis uses Google's current client SDK; set both GEMINI_API_KEY and an explicitly chosen GEMINI_MODEL available to your account. A retired model is no longer silently selected. Recompile requirements.txt from requirements.in for future dependency updates, then repeat the regression suite and audit.
+
+Production remains gated on the final CI result, schema preflight and a real staging ingest-to-triage flow, including configured AI and notification delivery. No production database, notification, or paid provider was changed. See the [PyJWT usage guide](https://pyjwt.readthedocs.io/en/stable/usage.html) and [Google SDK migration guide](https://ai.google.dev/gemini-api/docs/migrate).

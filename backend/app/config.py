@@ -56,7 +56,7 @@ class Settings(BaseSettings):
     
     ENABLE_AI_DETECTION: bool = True
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-1.5-pro"
+    GEMINI_MODEL: str = ""
     AI_CONFIDENCE_THRESHOLD: float = 0.7
     
     model_config = SettingsConfigDict(

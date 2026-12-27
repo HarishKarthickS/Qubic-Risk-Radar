@@ -35,6 +35,8 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest tests -q
       - run: python tests/check_migrations.py
+      - run: pip install pip-audit
+      - run: pip-audit --requirement requirements.txt --no-deps --disable-pip
   web:
     runs-on: ubuntu-latest
     strategy:
