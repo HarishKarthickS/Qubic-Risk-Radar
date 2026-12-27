@@ -38,7 +38,7 @@ export default function WebhooksManagement() {
         if (!confirm('This invalidates the current shared secret. Continue?')) return;
         try {
             const result = await apiClient.regenerateWebhookSecret(id);
-            alert(`NEW SECRET: ${result.new_secret}`);
+            alert(`NEW SECRET: ${result.webhook_secret}`);
             await loadWebhooks();
         } catch (error) {
             console.error('Failed to regenerate secret:', error);
@@ -74,7 +74,7 @@ export default function WebhooksManagement() {
                         <span>NAME</span>
                         <span>ALERT ID</span>
                         <span>PRI</span>
-                        <span>EVENTS</span>
+                        <span>STATUS</span>
                         <span></span>
                     </div>
                     {webhooks.map((webhook) => (
@@ -84,9 +84,9 @@ export default function WebhooksManagement() {
                                 {webhook.is_primary && <span className="pri-flag"> PRIMARY</span>}
                                 {webhook.description && <p>{webhook.description}</p>}
                             </div>
-                            <code>{webhook.alert_id}</code>
+                            <div><code>{webhook.alert_id}</code><p>{webhook.webhook_url}</p></div>
                             <span className="score">{webhook.webhook_priority}</span>
-                            <span className="score">{webhook.total_events}</span>
+                            <span className="score">{webhook.is_active ? 'Active' : 'Paused'}</span>
                             <div className="hook-actions">
                                 <button type="button" onClick={() => { setEditingWebhook(webhook); setShowEditor(true); }}>
                                     Edit

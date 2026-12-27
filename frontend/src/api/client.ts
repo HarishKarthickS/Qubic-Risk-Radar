@@ -1,6 +1,20 @@
-import axios, { AxiosInstance } from 'axios';
+import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios';
+import type { AnalyticsOverview, Detection } from '../types';
 
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const BASE_URL = import.meta.env.VITE_API_URL || '/';
+
+export function requestError(error: unknown, fallback: string) {
+    if (!axios.isAxiosError(error)) return fallback;
+    const status = error.response?.status;
+    if (status === 401) return 'Your session expired. Sign in to continue.';
+    if (status === 403) return 'This account cannot access the workspace. Check that your email is verified.';
+    if (status && status < 500 && typeof error.response?.data?.detail === 'string') return error.response.data.detail;
+    return fallback;
+}
+
+export function requestStatus(error: unknown) {
+    return axios.isAxiosError(error) ? error.response?.status : undefined;
+}
 
 class ApiClient {
     private client: AxiosInstance;
@@ -8,9 +22,7 @@ class ApiClient {
     constructor() {
         this.client = axios.create({
             baseURL: BASE_URL,
-            headers: {
-                'Content-Type': 'application/json',
-            },
+            timeout: 15_000,
         });
 
         // Add auth token interceptor
@@ -23,6 +35,18 @@ class ApiClient {
         });
     }
 
+    get<T>(path: string, options?: AxiosRequestConfig) {
+        return this.client.get<T>(path, options);
+    }
+
+    post<T>(path: string, body?: unknown, options?: AxiosRequestConfig) {
+        return this.client.post<T>(path, body, options);
+    }
+
+    patch<T>(path: string, body: unknown) {
+        return this.client.patch<T>(path, body);
+    }
+
     // Detections API
     async getDetections(params?: {
         page?: number;
@@ -33,8 +57,14 @@ class ApiClient {
         min_anomaly_score?: number;
         days?: number;
     }) {
-        const response = await this.client.get('/api/detections', { params });
-        return response.data;
+        const { data } = await this.client.get<Detection[]>('/api/detections', { params: { days: params?.days } });
+        const matches = data.filter((item) =>
+            (!params?.severity || item.severity === params.severity) &&
+            (!params?.category || item.primary_category === params.category)
+        );
+        const size = params?.page_size ?? matches.length;
+        const start = ((params?.page ?? 1) - 1) * size;
+        return { detections: matches.slice(start, start + size), total_pages: size ? Math.ceil(matches.length / size) : 0 };
     }
 
     async getDetection(id: string) {
@@ -49,22 +79,6 @@ class ApiClient {
 
     async submitDetectionFeedback(id: string, feedback: { is_accurate: boolean; feedback_text?: string }) {
         const response = await this.client.post(`/api/detections/${id}/feedback`, feedback);
-        return response.data;
-    }
-
-    // Incidents API
-    async getIncidents(params?: { status?: string; limit?: number }) {
-        const response = await this.client.get('/api/detections/incidents', { params });
-        return response.data;
-    }
-
-    async updateIncident(id: string, data: any) {
-        const response = await this.client.put(`/api/detections/incidents/${id}`, data);
-        return response.data;
-    }
-
-    async resolveIncident(id: string, resolution: string) {
-        const response = await this.client.post(`/api/detections/incidents/${id}/resolve`, { resolution });
         return response.data;
     }
 
@@ -163,7 +177,7 @@ class ApiClient {
     }
 
     async getAnalyticsOverview() {
-        const response = await this.client.get('/api/analytics/overview');
+        const response = await this.client.get<AnalyticsOverview>('/api/analytics/overview');
         return response.data;
     }
 

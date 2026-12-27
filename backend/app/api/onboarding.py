@@ -55,7 +55,7 @@ async def get_onboarding_status(
     # Check if user has any EasyConnect configs
     from app.models.easyconnect_config import EasyConnectConfig
     result = await db.execute(
-        select(EasyConnectConfig).where(EasyConnectConfig.user_id == user.id)
+        select(EasyConnectConfig.id).where(EasyConnectConfig.user_id == user.id).limit(1)
     )
     has_webhook = result.scalar_one_or_none() is not None
     

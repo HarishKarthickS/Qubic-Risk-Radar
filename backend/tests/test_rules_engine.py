@@ -7,10 +7,14 @@ from app.models.rule import Rule
 
 
 @pytest.mark.asyncio
-async def test_whale_transfer_rule_match(db_session):
+async def test_whale_transfer_rule_match(workspace):
     """Test that whale transfer rule triggers correctly"""
     # Create rule
+    _, session, owner, _ = workspace
+    from conftest import TestDatabaseSession
+    db_session = TestDatabaseSession(session)
     rule = Rule(
+        user_id=owner.id,
         name="Test Whale Rule",
         severity="CRITICAL",
         type="WhaleTransfer",
@@ -40,7 +44,7 @@ async def test_whale_transfer_rule_match(db_session):
     
     # Evaluate rule
     engine = RuleEngine(db_session)
-    incidents = await engine.evaluate_event(event)
+    incidents = await engine.evaluate_event(event, owner.id)
     
     assert len(incidents) == 1
     assert incidents[0].severity == "CRITICAL"
@@ -48,9 +52,13 @@ async def test_whale_transfer_rule_match(db_session):
 
 
 @pytest.mark.asyncio
-async def test_rule_no_match_below_threshold(db_session):
+async def test_rule_no_match_below_threshold(workspace):
     """Test that rule doesn't trigger below threshold"""
+    _, session, owner, _ = workspace
+    from conftest import TestDatabaseSession
+    db_session = TestDatabaseSession(session)
     rule = Rule(
+        user_id=owner.id,
         name="Test Whale Rule",
         severity="CRITICAL",
         conditions_json={
@@ -75,15 +83,19 @@ async def test_rule_no_match_below_threshold(db_session):
     await db_session.commit()
     
     engine = RuleEngine(db_session)
-    incidents = await engine.evaluate_event(event)
+    incidents = await engine.evaluate_event(event, owner.id)
     
     assert len(incidents) == 0
 
 
 @pytest.mark.asyncio
-async def test_deduplication(db_session):
+async def test_deduplication(workspace):
     """Test incident deduplication"""
+    _, session, owner, _ = workspace
+    from conftest import TestDatabaseSession
+    db_session = TestDatabaseSession(session)
     rule = Rule(
+        user_id=owner.id,
         name="Test Dedup Rule",
         severity="WARNING",
         conditions_json={"event_name": "Transfer"},
@@ -105,7 +117,7 @@ async def test_deduplication(db_session):
     await db_session.commit()
     
     engine = RuleEngine(db_session)
-    incidents1 = await engine.evaluate_event(event1)
+    incidents1 = await engine.evaluate_event(event1, owner.id)
     
     assert len(incidents1) == 1
     
@@ -119,15 +131,6 @@ async def test_deduplication(db_session):
     db_session.add(event2)
     await db_session.commit()
     
-    incidents2 = await engine.evaluate_event(event2)
+    incidents2 = await engine.evaluate_event(event2, owner.id)
     
     assert len(incidents2) == 0  # Deduplicated
-
-
-# Pytest fixtures
-@pytest.fixture
-async def db_session():
-    """Create test database session"""
-    from app.database import AsyncSessionLocal
-    async with AsyncSessionLocal() as session:
-        yield session

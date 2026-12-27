@@ -1,5 +1,5 @@
-from typing import Dict, Any, Optional
-from datetime import datetime
+from typing import Dict, Any
+from datetime import datetime, timezone
 from app.models.event import NormalizedEvent
 from app.logging_config import get_logger
 
@@ -11,6 +11,8 @@ class EventNormalizer:
         try:
             timestamp_str = payload.get('timestamp')
             timestamp = datetime.fromisoformat(timestamp_str.replace('Z', '+00:00')) if timestamp_str else datetime.utcnow()
+            if timestamp.tzinfo is not None:
+                timestamp = timestamp.astimezone(timezone.utc).replace(tzinfo=None)
             
             return {
                 'chain': 'QUBIC',
@@ -35,9 +37,9 @@ class EventNormalizer:
             logger.error("normalization_failed", error=str(e))
             raise
 
-    async def normalize(self, event, db) -> Optional[NormalizedEvent]:
-        data = self.normalize_easyconnect_payload(event.raw_payload)
-        normalized = NormalizedEvent(event_id=event.id, user_id=event.user_id, **data)
+    async def normalize(self, event, db) -> NormalizedEvent:
+        data = self.normalize_easyconnect_payload(event.payload_json)
+        normalized = NormalizedEvent(event_id=event.id, **data)
         db.add(normalized)
         await db.flush()
         return normalized

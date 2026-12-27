@@ -1,8 +1,11 @@
+import asyncio
 import json
 import time
 import logging
-import google.generativeai as genai
-from typing import Dict, Any, Optional, List
+from uuid import UUID
+from google import genai
+from typing import Dict, Any, Optional, List, Literal
+from pydantic import BaseModel, Field
 from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -12,16 +15,28 @@ from app.models.event import NormalizedEvent
 
 logger = logging.getLogger(__name__)
 
+class DetectionAnalysis(BaseModel):
+    anomaly_score: float = Field(ge=0, le=1, allow_inf_nan=False)
+    confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
+    severity: Literal['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO']
+    category: Literal['WhaleActivity', 'SecurityThreat', 'ExchangeFlow', 'UnusualPattern', 'NormalActivity']
+    summary: str = Field(min_length=1, max_length=2000)
+    detailed_analysis: Optional[str] = None
+    sub_categories: List[str] = Field(default_factory=list)
+    patterns: List[str] = Field(default_factory=list)
+    risk_factors: List[str] = Field(default_factory=list)
+    recommendations: List[str] = Field(default_factory=list)
+    related_addresses: List[str] = Field(default_factory=list)
+
 class AIDetectionEngine:
     def __init__(self):
-        if not settings.GEMINI_API_KEY:
-            logger.warning("GEMINI_API_KEY not set - AI detection disabled")
+        if not settings.GEMINI_API_KEY or not settings.GEMINI_MODEL:
+            logger.warning("Set GEMINI_API_KEY and GEMINI_MODEL to enable AI detection")
             self.enabled = False
             return
         
         try:
-            genai.configure(api_key=settings.GEMINI_API_KEY)
-            self.model = genai.GenerativeModel(settings.GEMINI_MODEL)
+            self.client = genai.Client(api_key=settings.GEMINI_API_KEY)
             self.enabled = settings.ENABLE_AI_DETECTION
             logger.info(f"AI Detection Engine initialized with model: {settings.GEMINI_MODEL}")
         except Exception as e:
@@ -31,7 +46,8 @@ class AIDetectionEngine:
     async def analyze_event(
         self,
         event: NormalizedEvent,
-        db: AsyncSession
+        db: AsyncSession,
+        user_id: UUID,
     ) -> Optional[AIDetection]:
         if not self.enabled:
             return None
@@ -39,20 +55,25 @@ class AIDetectionEngine:
         existing = await db.execute(
             select(AIDetection).where(AIDetection.event_id == event.id)
         )
-        if existing.scalar_one_or_none():
-            return existing.scalar_one_or_none()
+        detection = existing.scalar_one_or_none()
+        if detection:
+            return detection
         
         try:
             start_time = time.time()
             prompt = self._build_detection_prompt(event)
-            response = await asyncio.to_thread(self.model.generate_content, prompt)
+            response = await asyncio.to_thread(
+                self.client.models.generate_content,
+                model=settings.GEMINI_MODEL,
+                contents=prompt,
+            )
             analysis = self._parse_response(response.text)
             
             processing_time = int((time.time() - start_time) * 1000)
             
             detection = AIDetection(
                 event_id=event.id,
-                user_id=event.user_id,
+                user_id=user_id,
                 anomaly_score=analysis['anomaly_score'],
                 severity=analysis['severity'],
                 confidence=analysis['confidence'],
@@ -69,8 +90,9 @@ class AIDetectionEngine:
                 processing_time_ms=processing_time
             )
             
-            db.add(detection)
-            await db.flush()
+            async with db.begin_nested():
+                db.add(detection)
+                await db.flush()
             
             return detection
             
@@ -103,27 +125,17 @@ Respond ONLY with JSON:
 }}"""
 
     def _parse_response(self, response_text: str) -> Dict[str, Any]:
-        try:
-            text = response_text.strip()
-            if "```json" in text:
-                text = text.split("```json")[1].split("```")[0].strip()
-            elif "```" in text:
-                text = text.split("```")[1].split("```")[0].strip()
-            
-            return json.loads(text)
-        except:
-            return {
-                'anomaly_score': 0.5,
-                'severity': 'MEDIUM',
-                'confidence': 0.3,
-                'category': 'UnusualPattern',
-                'summary': 'Parse failed'
-            }
+        text = response_text.strip()
+        if "```json" in text:
+            text = text.split("```json")[1].split("```")[0].strip()
+        elif "```" in text:
+            text = text.split("```")[1].split("```")[0].strip()
+        # Invalid provider output must not fabricate a medium-severity detection.
+        return DetectionAnalysis.model_validate(json.loads(text)).model_dump()
     
     def _determine_scope(self, event: NormalizedEvent, analysis: Dict[str, Any]) -> str:
         if event.to_address and len(event.to_address) > 40:
             return 'protocol'
         return 'wallet'
 
-import asyncio
 ai_detection_engine = AIDetectionEngine()

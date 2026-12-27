@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import { requestError } from '../api/client'
 
 export default function SignupPage() {
     const { signup } = useAuth()
@@ -21,8 +22,8 @@ export default function SignupPage() {
         try {
             await signup(formData.email, formData.password, formData.fullName)
             setSuccess(true)
-        } catch (err: any) {
-            setError(err.response?.data?.detail || 'CREATE FAILED')
+        } catch (err) {
+            setError(requestError(err, 'Check the form and try again. Passwords must be at most 72 bytes.'))
         } finally {
             setLoading(false)
         }
@@ -56,7 +57,7 @@ export default function SignupPage() {
                     <span>NEW OPERATOR</span>
                 </div>
                 <h2>Request access</h2>
-                <p>Local FastAPI station. Trial flags in env are leftovers, not a billed product.</p>
+                <p>Create an account for this Qubic Risk Radar workspace.</p>
                 <form onSubmit={handleSubmit}>
                     {error && <div className="auth-error">{error}</div>}
                     <label htmlFor="fullName">Name</label>
@@ -86,6 +87,7 @@ export default function SignupPage() {
                         autoComplete="new-password"
                         required
                         minLength={8}
+                        maxLength={72}
                         value={formData.password}
                         onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                     />

@@ -7,6 +7,10 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     ENVIRONMENT: str = "production"
     BACKEND_URL: str = "http://localhost:8000"
+    FRONTEND_URL: str = "http://localhost:3000"
+    PRICING_ENABLED: bool = False
+    PRO_TRIAL_DAYS: int = 30
+    ALERT_EMAIL_RECIPIENTS: str = ""
     
     DATABASE_URL: str = "postgresql+asyncpg://qubic_radar:password@localhost:5432/qubic_radar_db"
     
@@ -52,7 +56,7 @@ class Settings(BaseSettings):
     
     ENABLE_AI_DETECTION: bool = True
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-1.5-pro"
+    GEMINI_MODEL: str = ""
     AI_CONFIDENCE_THRESHOLD: float = 0.7
     
     model_config = SettingsConfigDict(

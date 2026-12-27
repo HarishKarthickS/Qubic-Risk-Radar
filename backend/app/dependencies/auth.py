@@ -1,5 +1,6 @@
 """Authentication dependencies"""
 from typing import Optional
+from uuid import UUID
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,7 +35,9 @@ async def get_current_user(
     # Verify token and get user_id
     user_id = verify_access_token(token)
     
-    if user_id is None:
+    try:
+        user_id = UUID(user_id or '')
+    except ValueError:
         logger.warning("invalid_token_provided")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

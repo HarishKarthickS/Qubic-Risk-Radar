@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '../client'
-import type { NetworkHealth, IncidentStats } from '../../types'
+import type { NetworkHealth, WhaleActivity } from '../../types'
 
 export function useNetworkHealth(hours: number = 1) {
     return useQuery({
@@ -31,7 +31,7 @@ export function useWhaleActivity(hours: number = 24, minAmount: number = 1000000
     return useQuery({
         queryKey: ['whale-activity', hours, minAmount],
         queryFn: async () => {
-            const { data } = await apiClient.get(
+            const { data } = await apiClient.get<WhaleActivity>(
                 `/metrics/whale-activity?hours=${hours}&min_amount=${minAmount}`
             )
             return data

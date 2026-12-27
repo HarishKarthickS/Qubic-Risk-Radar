@@ -27,7 +27,6 @@ export default function OnboardingWizard() {
 
     // Step 2: Test Polling
     const [testReceived, setTestReceived] = useState(false)
-    const [polling, setPolling] = useState(false)
 
     // Step 3: Notifications
     const [discordId, setDiscordId] = useState('')
@@ -73,7 +72,7 @@ export default function OnboardingWizard() {
         setLoading(true)
 
         try {
-            const { data } = await apiClient.post('/onboarding/webhook', {
+            const { data } = await apiClient.post<{ webhook_url: string; webhook_secret: string }>('/onboarding/webhook', {
                 alert_id: alertId,
                 description: 'Onboarding webhook'
             })
@@ -92,13 +91,11 @@ export default function OnboardingWizard() {
     // Step 2: Poll for Test Webhook
     useEffect(() => {
         if (currentStep === 2 && webhookConfigured && !testReceived) {
-            setPolling(true)
             const interval = setInterval(async () => {
                 try {
-                    const { data } = await apiClient.get('/onboarding/test-status')
+                    const { data } = await apiClient.get<{ received: boolean }>('/onboarding/test-status')
                     if (data.received) {
                         setTestReceived(true)
-                        setPolling(false)
                         setCurrentStep(3)
                         clearInterval(interval)
                     }
@@ -117,7 +114,7 @@ export default function OnboardingWizard() {
         setDiscordLoading(true)
 
         try {
-            const { data } = await apiClient.post('/onboarding/verify-discord', {
+            const { data } = await apiClient.post<{ success: boolean; error?: string }>('/onboarding/verify-discord', {
                 discord_user_id: discordId
             })
 
@@ -139,7 +136,7 @@ export default function OnboardingWizard() {
         setTelegramLoading(true)
 
         try {
-            const { data } = await apiClient.post('/onboarding/verify-telegram', {
+            const { data } = await apiClient.post<{ success: boolean; error?: string }>('/onboarding/verify-telegram', {
                 telegram_chat_id: telegramId
             })
 
