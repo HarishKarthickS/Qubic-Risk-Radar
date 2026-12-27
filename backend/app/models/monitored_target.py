@@ -1,8 +1,9 @@
 """Monitored target model for watchlists"""
 from datetime import datetime
 from uuid import UUID, uuid4
-from sqlalchemy import Column, String, DateTime, Boolean, JSON, Index, UniqueConstraint
+from sqlalchemy import ForeignKey, Column, String, DateTime, Boolean, JSON, Index, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy.orm import relationship
 from app.database import Base
 
 

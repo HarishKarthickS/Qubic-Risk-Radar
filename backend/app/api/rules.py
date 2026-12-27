@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 from datetime import datetime
 from app.database import get_db
 from app.models.rule import Rule
+from app.models.user import User
+from app.dependencies.auth import get_verified_user
 from app.logging_config import get_logger
 
 router = APIRouter(prefix="/rules", tags=["rules"])
@@ -20,7 +22,7 @@ class RuleResponse(BaseModel):
     description: Optional[str]
     severity: str
     type: Optional[str]
-   scope: Optional[str]
+    scope: Optional[str]
     conditions_json: Dict[str, Any]
     aggregation_window_seconds: Optional[int]
     thresholds_json: Optional[Dict[str, Any]]
@@ -59,6 +61,7 @@ class RuleUpdateRequest(BaseModel):
 @router.get("", response_model=List[RuleResponse])
 async def list_rules(
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_verified_user),
     enabled_only: bool = False
 ):
     """
@@ -70,7 +73,7 @@ async def list_rules(
     Returns:
         List of rules
     """
-    query = select(Rule)
+    query = select(Rule).where(Rule.user_id == user.id)
     
     if enabled_only:
         query = query.where(Rule.enabled == True)
@@ -84,7 +87,8 @@ async def list_rules(
 @router.get("/{rule_id}", response_model=RuleResponse)
 async def get_rule(
     rule_id: UUID,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_verified_user),
 ):
     """
     Get a specific rule by ID
@@ -96,7 +100,7 @@ async def get_rule(
         Rule details
     """
     result = await db.execute(
-        select(Rule).where(Rule.id == rule_id)
+        select(Rule).where(Rule.id == rule_id, Rule.user_id == user.id)
     )
     rule = result.scalar_one_or_none()
     
@@ -109,7 +113,8 @@ async def get_rule(
 @router.post("", response_model=RuleResponse, status_code=201)
 async def create_rule(
     rule_data: RuleCreateRequest,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_verified_user),
 ):
     """
     Create a new detection rule
@@ -136,13 +141,13 @@ async def create_rule(
     
     # Check for duplicate name
     existing = await db.execute(
-        select(Rule).where(Rule.name == rule_data.name)
+        select(Rule).where(Rule.name == rule_data.name, Rule.user_id == user.id)
     )
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Rule with this name already exists")
     
     # Create rule
-    rule = Rule(**rule_data.model_dump())
+    rule = Rule(user_id=user.id, **rule_data.model_dump())
     db.add(rule)
     await db.commit()
     await db.refresh(rule)
@@ -156,7 +161,8 @@ async def create_rule(
 async def update_rule(
     rule_id: UUID,
     update_data: RuleUpdateRequest,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_verified_user),
 ):
     """
     Update an existing rule
@@ -173,7 +179,7 @@ async def update_rule(
         Updated rule
     """
     result = await db.execute(
-        select(Rule).where(Rule.id == rule_id)
+        select(Rule).where(Rule.id == rule_id, Rule.user_id == user.id)
     )
     rule = result.scalar_one_or_none()
     
@@ -196,7 +202,8 @@ async def update_rule(
 @router.delete("/{rule_id}", status_code=204)
 async def delete_rule(
     rule_id: UUID,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_verified_user),
 ):
     """
     Delete a rule
@@ -208,7 +215,7 @@ async def delete_rule(
         204 No Content
     """
     result = await db.execute(
-        select(Rule).where(Rule.id == rule_id)
+        select(Rule).where(Rule.id == rule_id, Rule.user_id == user.id)
     )
     rule = result.scalar_one_or_none()
     

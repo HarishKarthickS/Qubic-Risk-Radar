@@ -1,84 +1,37 @@
-"""Test webhook signature verification and event processing"""
-import pytest
-import hmac
+"""Webhook validation through the real route and isolated database."""
 import hashlib
-from httpx import AsyncClient
-from app.main import app
-from app.config import settings
+import hmac
+import json
+import pytest
+from app.models.easyconnect_config import EasyConnectConfig
 
 
 @pytest.mark.asyncio
-async def test_webhook_valid_signature():
-    """Test webhook with valid HMAC signature"""
-    payload = {
-        "alert_id": "test-123",
-        "event_type": "Transfer",
-        "contract_name": "QX",
-        "tx_hash": "abc123",
-        "timestamp": "2025-12-06T11:30:00Z",
-        "status": "success",
-        "from_address": "SENDER123",
-        "to_address": "RECEIVER456",
-        "amount": 5000000,
-        "token_symbol": "QUBIC"
-    }
-    
-    # Generate signature
-    import json
-    body = json.dumps(payload).encode()
-    signature = hmac.new(
-        settings.WEBHOOK_SECRET.encode(),
-        body,
-        hashlib.sha256
-    ).hexdigest()
-    
-    async with AsyncClient(app=app, base_url="http://test") as client:
-        response = await client.post(
-            "/webhook/qubic/events",
-            json=payload,
-            headers={"X-Signature": signature}
-        )
-    
-    assert response.status_code == 200
-    data = response.json()
-    assert data["status"] == "success"
-    assert "event_id" in data
+async def test_webhook_valid_signature(workspace):
+    client, session, owner, _ = workspace
+    session.add(EasyConnectConfig(user_id=owner.id, alert_id="test-123", webhook_secret="local-fixture"))
+    session.commit()
+    body = json.dumps({"alert_id": "test-123", "event_type": "Transfer", "amount": 50,
+                       "timestamp": "2025-12-06T11:30:00Z", "tx_hash": "abc123"}).encode()
+    signature = hmac.new(b"local-fixture", body, hashlib.sha256).hexdigest()
+    response = await client.post("/webhook/qubic/events", content=body, headers={"X-Signature": signature})
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "success"
+    assert response.json()["event_id"]
 
 
 @pytest.mark.asyncio
-async def test_webhook_invalid_signature():
-    """Test webhook with invalid signature"""
-    payload = {"alert_id": "test-123"}
-    
-    async with AsyncClient(app=app, base_url="http://test") as client:
-        response = await client.post(
-            "/webhook/qubic/events",
-            json=payload,
-            headers={"X-Signature": "invalid_signature"}
-        )
-    
+async def test_webhook_invalid_signature(workspace):
+    client, session, owner, _ = workspace
+    session.add(EasyConnectConfig(user_id=owner.id, alert_id="test-123", webhook_secret="local-fixture"))
+    session.commit()
+    response = await client.post("/webhook/qubic/events", json={"alert_id": "test-123"},
+                                 headers={"X-Signature": "invalid_signature"})
     assert response.status_code == 401
 
 
 @pytest.mark.asyncio
-async def test_webhook_missing_signature():
-    """Test webhook without signature (should pass if not configured)"""
-    payload = {
-        "alert_id": "test-456",
-        "event_type": "Transfer"
-    }
-    
-    # Temporarily disable signature check
-    original_secret = settings.WEBHOOK_SECRET
-    settings.WEBHOOK_SECRET = ""
-    
-    async with AsyncClient(app=app, base_url="http://test") as client:
-        response = await client.post(
-            "/webhook/qubic/events",
-            json=payload
-        )
-    
-    settings.WEBHOOK_SECRET = original_secret
-    
-    # Should succeed when signature not required
-    assert response.status_code in [200, 400, 500]  # 400/500 for incomplete payload
+async def test_webhook_missing_signature(workspace):
+    client, _, _, _ = workspace
+    response = await client.post("/webhook/qubic/events", json={"alert_id": "test-456"})
+    assert response.status_code == 401

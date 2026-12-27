@@ -56,8 +56,8 @@ export default function Analytics() {
         <div className="analytics-page">
             <div className="page-head">
                 <div>
-                    <h1>Rollup</h1>
-                    <p className="subtitle">Counts by severity. Color is the function, not a theme.</p>
+                    <h1>Analytics</h1>
+                    <p className="subtitle">Incident counts and reports from your workspace.</p>
                 </div>
                 <button className="primary-btn" onClick={handleGenerateReport}>
                     Compile report
@@ -67,12 +67,12 @@ export default function Analytics() {
             <div className="metric-grid">
                 <div className="metric ok">
                     <div className="k">Total</div>
-                    <div className="v">{overview?.total_detections || 0}</div>
-                    <div className="n">week {overview?.detections_this_week || 0}</div>
+                    <div className="v">{overview?.total_incidents || 0}</div>
+                    <div className="n">week {overview?.incidents_this_week || 0}</div>
                 </div>
                 <div className="metric med">
                     <div className="k">24h</div>
-                    <div className="v">{overview?.detections_today || 0}</div>
+                    <div className="v">{overview?.incidents_today || 0}</div>
                     <div className="n">activity</div>
                 </div>
                 <div className="metric high">
@@ -86,7 +86,7 @@ export default function Analytics() {
                 <div className="panel-bar"><span>Severity mix</span></div>
                 <div className="panel-body sev-mix">
                     {Object.entries(overview?.by_severity || {}).map(([severity, count]) => {
-                        const total = overview?.total_detections || 1;
+                        const total = overview?.total_incidents || 1;
                         const percentage = ((count as number) / total) * 100;
                         return (
                             <div key={severity} className="severity-bar-item">

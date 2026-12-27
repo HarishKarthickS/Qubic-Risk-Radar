@@ -1,7 +1,7 @@
 """Rule model for detection logic"""
 from datetime import datetime
 from uuid import UUID, uuid4
-from sqlalchemy import Column, String, DateTime, JSON, Integer, Boolean, Index
+from sqlalchemy import Column, String, DateTime, JSON, Integer, Boolean, ForeignKey, Index
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import relationship
 from app.database import Base

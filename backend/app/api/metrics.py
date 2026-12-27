@@ -8,6 +8,8 @@ from pydantic import BaseModel
 from app.database import get_db
 from app.models.event import NormalizedEvent
 from app.models.incident import Incident
+from app.models.user import User
+from app.dependencies.auth import get_verified_user
 from app.logging_config import get_logger
 
 router = APIRouter(prefix="/metrics", tags=["metrics"])
@@ -97,6 +99,7 @@ async def get_network_health(
 
 @router.get("/incidents/timeseries", response_model=IncidentTimeSeriesResponse)
 async def get_incident_timeseries(
+    user: User = Depends(get_verified_user),
     db: AsyncSession = Depends(get_db),
     hours: int = Query(24, ge=1, le=168, description="Time window in hours"),
     severity: str = Query(None, description="Filter by severity")
@@ -129,6 +132,7 @@ async def get_incident_timeseries(
         func.date_trunc(interval, Incident.first_seen_at).label('bucket'),
         func.count(Incident.id).label('count')
     ).where(
+        Incident.user_id == user.id,
         Incident.first_seen_at >= cutoff
     ).group_by('bucket').order_by('bucket')
     

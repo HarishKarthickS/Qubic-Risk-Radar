@@ -1,13 +1,15 @@
-from typing import List, Optional
+from typing import List, Literal, Optional
 from uuid import UUID
 from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select, desc, func
+from sqlalchemy import select, desc, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, Field
 from app.database import get_db
 from app.models.incident import Incident, IncidentEvent
 from app.models.event import NormalizedEvent
+from app.models.user import User
+from app.dependencies.auth import get_verified_user
 from app.logging_config import get_logger
 
 router = APIRouter(prefix="/api/incidents", tags=["incidents"])
@@ -38,7 +40,7 @@ class IncidentDetailResponse(IncidentResponse):
     related_events: List[dict] = Field(default_factory=list)
 
 class IncidentUpdateRequest(BaseModel):
-    status: Optional[str] = None
+    status: Optional[Literal["open", "acknowledged", "investigating", "resolved", "closed"]] = None
     user_notes: Optional[str] = None
     assigned_to: Optional[str] = None
 
@@ -51,22 +53,35 @@ class IncidentListResponse(BaseModel):
 @router.get("", response_model=IncidentListResponse)
 async def list_incidents(
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_verified_user),
     severity: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
+    hours: Optional[int] = Query(None, ge=1, le=720),
+    q: Optional[str] = Query(None, max_length=120),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100)
 ):
-    query = select(Incident)
+    query = select(Incident).where(Incident.user_id == user.id)
     if severity:
         query = query.where(Incident.severity == severity.upper())
     if status:
         query = query.where(Incident.status == status.lower())
+    if hours:
+        query = query.where(Incident.first_seen_at >= datetime.utcnow() - timedelta(hours=hours))
+    if q and q.strip():
+        term = q.strip()
+        query = query.where(or_(
+            Incident.title.icontains(term, autoescape=True),
+            Incident.type.icontains(term, autoescape=True),
+            Incident.protocol.icontains(term, autoescape=True),
+            Incident.primary_wallet.icontains(term, autoescape=True),
+        ))
     
     total_result = await db.execute(select(func.count()).select_from(query.subquery()))
     total = total_result.scalar()
     
     offset = (page - 1) * page_size
-    query = query.order_by(desc(Incident.first_seen_at)).limit(page_size).offset(offset)
+    query = query.order_by(desc(Incident.first_seen_at), desc(Incident.id)).limit(page_size).offset(offset)
     
     result = await db.execute(query)
     incidents = result.scalars().all()
@@ -81,9 +96,10 @@ async def list_incidents(
 @router.get("/{incident_id}", response_model=IncidentDetailResponse)
 async def get_incident(
     incident_id: UUID,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_verified_user),
 ):
-    result = await db.execute(select(Incident).where(Incident.id == incident_id))
+    result = await db.execute(select(Incident).where(Incident.id == incident_id, Incident.user_id == user.id))
     incident = result.scalar_one_or_none()
     if not incident:
         raise HTTPException(status_code=404, detail="Incident not found")
@@ -113,14 +129,19 @@ async def get_incident(
 async def update_incident(
     incident_id: UUID,
     update: IncidentUpdateRequest,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_verified_user),
 ):
-    result = await db.execute(select(Incident).where(Incident.id == incident_id))
+    result = await db.execute(select(Incident).where(Incident.id == incident_id, Incident.user_id == user.id).with_for_update())
     incident = result.scalar_one_or_none()
     if not incident:
         raise HTTPException(status_code=404, detail="Incident not found")
     
     if update.status:
+        if update.status in {"resolved", "closed"}:
+            incident.resolved_at = incident.resolved_at or datetime.utcnow()
+        else:
+            incident.resolved_at = None
         incident.status = update.status
     if update.user_notes:
         incident.user_notes = update.user_notes

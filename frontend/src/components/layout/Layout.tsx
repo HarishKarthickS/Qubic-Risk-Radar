@@ -1,77 +1,43 @@
-import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { Activity, Bell, BarChart3, Inbox, LayoutGrid, Radio } from 'lucide-react'
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
+import '../../pages/IncidentDesk.css'
 
 const navItems = [
-    { path: '/dashboard', idx: '01', label: 'OVERVIEW' },
-    { path: '/detections', idx: '02', label: 'DETECTIONS' },
-    { path: '/webhooks', idx: '03', label: 'HOOKS' },
-    { path: '/analytics', idx: '04', label: 'ANALYTICS' },
+    { path: '/incidents', label: 'Incident desk', icon: Inbox },
+    { path: '/dashboard', label: 'Overview', icon: LayoutGrid },
+    { path: '/detections', label: 'Detections', icon: Activity },
+    { path: '/webhooks', label: 'Webhooks', icon: Bell },
+    { path: '/analytics', label: 'Analytics', icon: BarChart3 },
 ]
 
-function clockStamp() {
-    return new Date().toISOString().replace('T', ' ').slice(0, 19) + 'Z'
-}
-
 export const Layout = () => {
-    const { user, logout, isAuthenticated } = useAuth()
-    const [now, setNow] = useState(clockStamp)
+    const { user, logout, loading } = useAuth()
+    const location = useLocation()
 
-    useEffect(() => {
-        const id = setInterval(() => setNow(clockStamp()), 1000)
-        return () => clearInterval(id)
-    }, [])
+    if (loading) return <div className="desk-session" role="status">Opening your workspace…</div>
+    if (!user) return <Navigate to="/login" state={{ from: location }} replace />
 
     return (
-        <div className="noc-shell">
-            <div className="noc-scan" aria-hidden />
-            <div className="noc-vignette" aria-hidden />
-            <header className="noc-top">
-                <Link to="/dashboard" className="noc-brand">
-                    <strong>QRR</strong>
-                    <span>RISK RADAR</span>
-                </Link>
-                <div className="noc-status">
-                    <span className="live-pip" aria-hidden />
-                    <span>LINK NOMINAL</span>
-                    <span>NET // QUBIC</span>
-                    <span className="clock">{now}</span>
-                </div>
+        <div className="desk-shell">
+            <header className="desk-top">
+                <Link to="/incidents" className="desk-brand"><Radio size={21} aria-hidden="true" /> Qubic Risk Radar</Link>
+                <span>Qubic network</span>
             </header>
-
-            <div className="noc-mid">
-                <nav className="noc-rail" aria-label="Console">
-                    {navItems.map((item) => (
-                        <NavLink
-                            key={item.path}
-                            to={item.path}
-                            className={({ isActive }) => (isActive ? 'active' : undefined)}
-                        >
-                            <span className="idx">{item.idx}</span>
-                            <span>{item.label}</span>
-                        </NavLink>
-                    ))}
-                    <div className="rail-foot">
-                        <div>{user?.email || 'OPERATOR / LOCAL'}</div>
-                        {isAuthenticated ? (
-                            <button type="button" className="linkish" onClick={logout}>
-                                Sign off
-                            </button>
-                        ) : (
-                            <Link to="/login">AUTH</Link>
-                        )}
+            <div className="desk-frame">
+                <aside className="desk-sidebar">
+                    <nav aria-label="Workspace">
+                        {navItems.map(({ path, label, icon: Icon }) => (
+                            <NavLink key={path} to={path}><Icon size={17} aria-hidden="true" /> {label}</NavLink>
+                        ))}
+                    </nav>
+                    <div className="desk-account">
+                        <span title={user.email}>{user.email}</span>
+                        <button type="button" onClick={logout}>Sign out</button>
                     </div>
-                </nav>
-                <main className="noc-pane">
-                    <Outlet />
-                </main>
+                </aside>
+                <main className="desk-main"><Outlet /></main>
             </div>
-
-            <footer className="noc-bot">
-                <div className="noc-ticker">
-                    QRR WATCH // INGEST WEBHOOKS · RULE EVAL · INCIDENT QUEUE · DISPATCH DISCORD/TELEGRAM · OPTIONAL GEMINI SCORING · SELF-HOSTED FASTAPI · NO VENDOR LOCK
-                </div>
-            </footer>
         </div>
     )
 }

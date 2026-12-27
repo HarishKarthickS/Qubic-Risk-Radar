@@ -63,46 +63,30 @@ def upgrade() -> None:
     op.create_index('idx_ai_detections_score', 'ai_detections', ['anomaly_score'])
     op.create_index('idx_ai_detections_created', 'ai_detections', ['created_at'])
     
-    # incidents table (redesigned)
-    op.create_table(
+    # Extend rule-based incidents in place. The existing table also owns
+    # the foreign keys from incident_events and alerts.
+    op.add_column(
         'incidents',
-        sa.Column('id', postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text('gen_random_uuid()')),
-        sa.Column('detection_id', postgresql.UUID(as_uuid=True), sa.ForeignKey('ai_detections.id', ondelete='CASCADE'), nullable=False),
-        sa.Column('user_id', postgresql.UUID(as_uuid=True), sa.ForeignKey('users.id', ondelete='CASCADE'), nullable=False),
-        
-        # Incident Info
-        sa.Column('title', sa.String(255), nullable=False),
-        sa.Column('severity', sa.String(20), nullable=False),
-        sa.Column('category', sa.String(100), nullable=False),
-        sa.Column('scope', sa.String(50), nullable=False),
-        sa.Column('status', sa.String(50), nullable=False, server_default='open'),
-        
-        # Impact & Urgency
-        sa.Column('impact_score', sa.Float, nullable=True),
-        sa.Column('urgency', sa.String(20), nullable=True),
-        
-        # Timeline
-        sa.Column('first_detected_at', sa.DateTime, nullable=False),
-        sa.Column('last_updated_at', sa.DateTime, nullable=False, server_default=sa.func.now()),
-        sa.Column('resolved_at', sa.DateTime, nullable=True),
-        
-        # User Management
-        sa.Column('user_notes', sa.Text, nullable=True),
-        sa.Column('tags', postgresql.JSONB, nullable=True),
-        sa.Column('assigned_to', sa.String(255), nullable=True),
-        
-        sa.Column('created_at', sa.DateTime, nullable=False, server_default=sa.func.now()),
-        
-        sa.UniqueConstraint('detection_id', name='uq_incidents_detection')
+        sa.Column('detection_id', postgresql.UUID(as_uuid=True), nullable=True),
     )
-    
-    # Indexes for incidents
-    op.create_index('idx_incidents_user', 'incidents', ['user_id'])
-    op.create_index('idx_incidents_status', 'incidents', ['status'])
+    op.create_foreign_key(
+        'fk_incidents_detection', 'incidents', 'ai_detections',
+        ['detection_id'], ['id'], ondelete='SET NULL',
+    )
+    op.create_unique_constraint('uq_incidents_detection', 'incidents', ['detection_id'])
+    op.add_column('incidents', sa.Column('category', sa.String(100), nullable=True))
+    op.add_column('incidents', sa.Column('scope', sa.String(50), nullable=True))
+    op.add_column('incidents', sa.Column('impact_score', sa.Float(), nullable=True))
+    op.add_column('incidents', sa.Column('urgency', sa.String(20), nullable=True))
+    op.add_column('incidents', sa.Column('resolved_at', sa.DateTime(), nullable=True))
+    op.add_column('incidents', sa.Column('user_notes', sa.Text(), nullable=True))
+    op.add_column('incidents', sa.Column('tags', postgresql.JSONB(), nullable=True))
+    op.add_column('incidents', sa.Column('assigned_to', sa.String(255), nullable=True))
+
     op.create_index('idx_incidents_severity', 'incidents', ['severity'])
     op.create_index('idx_incidents_scope', 'incidents', ['scope'])
     op.create_index('idx_incidents_created', 'incidents', ['created_at'])
-    
+
     # notification_routing_rules table
     op.create_table(
         'notification_routing_rules',
@@ -220,7 +204,6 @@ def upgrade() -> None:
     
     # Add columns to easyconnect_configs for multi-webhook support
     op.add_column('easyconnect_configs', sa.Column('name', sa.String(255), nullable=True))
-    op.add_column('easyconnect_configs', sa.Column('description', sa.Text, nullable=True))
     op.add_column('easyconnect_configs', sa.Column('tags', postgresql.JSONB, nullable=True))
     op.add_column('easyconnect_configs', sa.Column('routing_rule_id', postgresql.UUID(as_uuid=True), sa.ForeignKey('notification_routing_rules.id', ondelete='SET NULL'), nullable=True))
     op.add_column('easyconnect_configs', sa.Column('webhook_priority', sa.Integer, nullable=False, server_default='0'))
@@ -237,7 +220,6 @@ def downgrade() -> None:
     op.drop_column('easyconnect_configs', 'webhook_priority')
     op.drop_column('easyconnect_configs', 'routing_rule_id')
     op.drop_column('easyconnect_configs', 'tags')
-    op.drop_column('easyconnect_configs', 'description')
     op.drop_column('easyconnect_configs', 'name')
     
     # Drop notification_logs
@@ -259,14 +241,18 @@ def downgrade() -> None:
     op.drop_index('idx_routing_rules_user_enabled', 'notification_routing_rules')
     op.drop_table('notification_routing_rules')
     
-    # Drop incidents
+    # Remove only the AI extension. Rule incidents and their relations remain.
     op.drop_index('idx_incidents_created', 'incidents')
     op.drop_index('idx_incidents_scope', 'incidents')
     op.drop_index('idx_incidents_severity', 'incidents')
-    op.drop_index('idx_incidents_status', 'incidents')
-    op.drop_index('idx_incidents_user', 'incidents')
-    op.drop_table('incidents')
-    
+    op.drop_constraint('uq_incidents_detection', 'incidents', type_='unique')
+    op.drop_constraint('fk_incidents_detection', 'incidents', type_='foreignkey')
+    for column in (
+        'assigned_to', 'tags', 'user_notes', 'resolved_at', 'urgency',
+        'impact_score', 'scope', 'category', 'detection_id',
+    ):
+        op.drop_column('incidents', column)
+
     # Drop ai_detections
     op.drop_index('idx_ai_detections_created', 'ai_detections')
     op.drop_index('idx_ai_detections_score', 'ai_detections')

@@ -37,7 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const refreshUser = async () => {
         try {
-            const { data } = await apiClient.get('/auth/me')
+            const { data } = await apiClient.get<User>('/auth/me')
             setUser(data)
         } catch (error) {
             localStorage.removeItem('access_token')
@@ -53,7 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         formData.append('username', email) // OAuth2 uses "username" field
         formData.append('password', password)
 
-        const { data } = await apiClient.post('/auth/login', formData, {
+        const { data } = await apiClient.post<{ access_token: string; user: User }>('/auth/login', formData, {
             headers: { 'Content-Type': 'multipart/form-data' }
         })
 
@@ -62,7 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const signup = async (email: string, password: string, fullName: string) => {
-        const { data } = await apiClient.post('/auth/signup', {
+        const { data } = await apiClient.post<{ message: string }>('/auth/signup', {
             email,
             password,
             full_name: fullName

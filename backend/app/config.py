@@ -7,6 +7,10 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     ENVIRONMENT: str = "production"
     BACKEND_URL: str = "http://localhost:8000"
+    FRONTEND_URL: str = "http://localhost:3000"
+    PRICING_ENABLED: bool = False
+    PRO_TRIAL_DAYS: int = 30
+    ALERT_EMAIL_RECIPIENTS: str = ""
     
     DATABASE_URL: str = "postgresql+asyncpg://qubic_radar:password@localhost:5432/qubic_radar_db"
     

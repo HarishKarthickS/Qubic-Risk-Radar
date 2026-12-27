@@ -15,18 +15,20 @@ class RuleEngine:
     def __init__(self, db: AsyncSession):
         self.db = db
     
-    async def evaluate_event(self, event: NormalizedEvent) -> List[Incident]:
+    async def evaluate_event(self, event: NormalizedEvent, user_id: UUID) -> List[Incident]:
         if not settings.RULE_EVALUATION_ENABLED:
             return []
         
-        result = await self.db.execute(select(Rule).where(Rule.enabled == True))
+        # Serialize matching work for each owner's rule until the ingest commits.
+        result = await self.db.execute(select(Rule).where(Rule.enabled.is_(True), Rule.user_id == user_id).order_by(Rule.id).with_for_update())
         rules = result.scalars().all()
         
         incidents = []
         for rule in rules:
             try:
                 if await self._evaluate_rule(event, rule):
-                    incident = await self._create_incident(event, rule)
+                    async with self.db.begin_nested():
+                        incident = await self._create_incident(event, rule)
                     if incident:
                         incidents.append(incident)
             except Exception as e:
@@ -43,8 +45,34 @@ class RuleEngine:
         return True
     
     async def _create_incident(self, event: NormalizedEvent, rule: Rule) -> Optional[Incident]:
+        deduplication_key = None
+        if rule.deduplication_key_template:
+            deduplication_key = rule.deduplication_key_template.format(
+                date=event.timestamp.date().isoformat(),
+                event_name=event.event_name or '',
+                contract_address=event.contract_address or '',
+                from_address=event.from_address or '',
+                to_address=event.to_address or '',
+            )
+            existing = (await self.db.execute(select(Incident).where(
+                Incident.user_id == rule.user_id,
+                Incident.rule_id == rule.id,
+                Incident.deduplication_key == deduplication_key,
+                Incident.created_at >= datetime.utcnow() - timedelta(seconds=rule.cooldown_seconds or 0),
+            ).order_by(Incident.created_at.desc()).limit(1))).scalar_one_or_none()
+            if existing:
+                existing.last_seen_at = max(existing.last_seen_at, event.timestamp)
+                # Keep evidence even when the cooldown suppresses a new incident.
+                link = await self.db.execute(select(IncidentEvent).where(
+                    IncidentEvent.incident_id == existing.id,
+                    IncidentEvent.normalized_event_id == event.id,
+                ))
+                if link.scalar_one_or_none() is None:
+                    self.db.add(IncidentEvent(incident_id=existing.id, normalized_event_id=event.id))
+                await self.db.flush()
+                return None
         incident = Incident(
-            user_id=event.user_id,
+            user_id=rule.user_id,
             severity=rule.severity,
             type=rule.type or 'Unknown',
             title=rule.name,
@@ -55,6 +83,7 @@ class RuleEngine:
             first_seen_at=event.timestamp,
             last_seen_at=event.timestamp,
             rule_id=rule.id,
+            deduplication_key=deduplication_key,
             metadata_json={
                 'amount': event.amount,
                 'token': event.token_symbol,
@@ -67,4 +96,5 @@ class RuleEngine:
         
         incident_event = IncidentEvent(incident_id=incident.id, normalized_event_id=event.id)
         self.db.add(incident_event)
+        await self.db.flush()
         return incident

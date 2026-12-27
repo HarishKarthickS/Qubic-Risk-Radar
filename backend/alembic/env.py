@@ -4,8 +4,7 @@ from logging.config import fileConfig
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
-from app.database import Base
-from app.config import settings
+from app.database import Base, database_url
 
 # Import all models to ensure they're registered with Base.metadata
 from app.models import Event, NormalizedEvent, Rule, Incident, IncidentEvent, Alert, MonitoredTarget
@@ -21,7 +20,7 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 # Override sqlalchemy.url from settings
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:

@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { apiClient } from '../client'
-import type { Incident, IncidentDetail } from '../../types'
+import { apiClient, requestStatus } from '../client'
+import type { Incident, IncidentDetail, IncidentStatus } from '../../types'
 
 interface IncidentsListResponse {
     incidents: Incident[]
@@ -9,46 +9,43 @@ interface IncidentsListResponse {
     page_size: number
 }
 
-interface IncidentsFilters {
+interface IncidentFilters {
+    q?: string
     severity?: string
     status?: string
-    protocol?: string
-    type?: string
-    hours?: number
-    page?: number
-    page_size?: number
+    page: number
+    page_size: number
 }
 
-export function useIncidents(filters: IncidentsFilters = {}) {
+function retryRequest(failures: number, error: unknown) {
+    const status = requestStatus(error)
+    return failures < 1 && (!status || status >= 500)
+}
+
+export function useIncidents(filters: IncidentFilters) {
     return useQuery({
         queryKey: ['incidents', filters],
-        queryFn: async () => {
-            const params = new URLSearchParams()
-            Object.entries(filters).forEach(([key, value]) => {
-                if (value !== undefined) {
-                    params.append(key, String(value))
-                }
-            })
-
+        queryFn: async ({ signal }) => {
             const { data } = await apiClient.get<IncidentsListResponse>(
-                `/incidents?${params.toString()}`
+                '/api/incidents', { params: filters, signal }
             )
             return data
         },
-        refetchInterval: 30000, // Refetch every 30 seconds
+        retry: retryRequest,
+        refetchInterval: 30000,
     })
 }
 
 export function useIncidentDetail(incidentId: string | undefined) {
     return useQuery({
         queryKey: ['incident', incidentId],
-        queryFn: async () => {
-            if (!incidentId) throw new Error('Incident ID is required')
-            const { data } = await apiClient.get<IncidentDetail>(`/incidents/${incidentId}`)
+        queryFn: async ({ signal }) => {
+            const { data } = await apiClient.get<IncidentDetail>(`/api/incidents/${encodeURIComponent(incidentId!)}`, { signal })
             return data
         },
         enabled: !!incidentId,
-        refetchInterval: 10000, // Refetch every 10 seconds
+        retry: retryRequest,
+        refetchInterval: 30000,
     })
 }
 
@@ -56,24 +53,16 @@ export function useUpdateIncident() {
     const queryClient = useQueryClient()
 
     return useMutation({
-        mutationFn: async ({ id, status }: { id: string; status: string }) => {
-            const { data } = await apiClient.patch<Incident>(`/incidents/${id}`, { status })
+        mutationFn: async ({ id, status }: { id: string; status: IncidentStatus }) => {
+            const { data } = await apiClient.patch<Incident>(`/api/incidents/${encodeURIComponent(id)}`, { status })
             return data
         },
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['incidents'] })
-            queryClient.invalidateQueries({ queryKey: ['incident'] })
+        onMutate: ({ id }) => queryClient.cancelQueries({ queryKey: ['incident', id] }),
+        onSuccess: (incident) => {
+            queryClient.setQueryData<IncidentDetail>(['incident', incident.id], (current) =>
+                current && { ...current, ...incident }
+            )
+            void queryClient.invalidateQueries({ queryKey: ['incidents'] })
         },
-    })
-}
-
-export function useIncidentStats(hours: number = 24) {
-    return useQuery({
-        queryKey: ['incident-stats', hours],
-        queryFn: async () => {
-            const { data } = await apiClient.get(`/incidents/stats/summary?hours=${hours}`)
-            return data
-        },
-        refetchInterval: 60000, // Refetch every minute
     })
 }

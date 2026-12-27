@@ -41,16 +41,16 @@ export default function Dashboard() {
         <div className="dashboard">
             <div className="page-head">
                 <div>
-                    <h1>Station overview</h1>
-                    <p className="subtitle">Webhook ingest · rule hits · severity as signal</p>
+                    <h1>Workspace overview</h1>
+                    <p className="subtitle">Incident activity and recent detections.</p>
                 </div>
             </div>
 
             <div className="metric-grid">
                 <div className="metric ok">
-                    <div className="k">Detections</div>
-                    <div className="v">{overview?.total_detections || 0}</div>
-                    <div className="n">week {overview?.detections_this_week || 0}</div>
+                    <div className="k">Incidents</div>
+                    <div className="v">{overview?.total_incidents || 0}</div>
+                    <div className="n">week {overview?.incidents_this_week || 0}</div>
                 </div>
                 <div className="metric crit">
                     <div className="k">Critical</div>
@@ -64,7 +64,7 @@ export default function Dashboard() {
                 </div>
                 <div className="metric med">
                     <div className="k">Last 24h</div>
-                    <div className="v">{overview?.detections_today || 0}</div>
+                    <div className="v">{overview?.incidents_today || 0}</div>
                     <div className="n">window</div>
                 </div>
             </div>
@@ -78,7 +78,7 @@ export default function Dashboard() {
                     {recentDetections.length === 0 ? (
                         <div className="empty-state">
                             <p>NO HITS ON TAPE</p>
-                            <p className="subtitle">Ingest is live. Rules have not fired.</p>
+                            <p className="subtitle">Detections will appear here after analysis.</p>
                         </div>
                     ) : (
                         recentDetections.map((detection) => (

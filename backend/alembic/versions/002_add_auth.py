@@ -5,7 +5,9 @@ Revises: 001_initial
 Create Date: 2025-12-06
 
 """
-from alembic import op
+import json
+
+from alembic import context, op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 from datetime import datetime
@@ -116,7 +118,7 @@ def upgrade() -> None:
         sa.Column('is_active', sa.Boolean)
     )
     
-    op.bulk_insert(plans_table, [
+    plans = [
         {
             'name': 'Free',
             'price_monthly': 0.0,
@@ -165,7 +167,11 @@ def upgrade() -> None:
             },
             'is_active': True
         }
-    ])
+    ]
+    if context.is_offline_mode():
+        for plan in plans:
+            plan['features_json'] = op.inline_literal(json.dumps(plan['features_json']))
+    op.bulk_insert(plans_table, plans, multiinsert=not context.is_offline_mode())
 
 
 def downgrade() -> None:

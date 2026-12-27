@@ -1,6 +1,8 @@
+import asyncio
 import json
 import time
 import logging
+from uuid import UUID
 import google.generativeai as genai
 from typing import Dict, Any, Optional, List
 from datetime import datetime
@@ -31,7 +33,8 @@ class AIDetectionEngine:
     async def analyze_event(
         self,
         event: NormalizedEvent,
-        db: AsyncSession
+        db: AsyncSession,
+        user_id: UUID,
     ) -> Optional[AIDetection]:
         if not self.enabled:
             return None
@@ -39,8 +42,9 @@ class AIDetectionEngine:
         existing = await db.execute(
             select(AIDetection).where(AIDetection.event_id == event.id)
         )
-        if existing.scalar_one_or_none():
-            return existing.scalar_one_or_none()
+        detection = existing.scalar_one_or_none()
+        if detection:
+            return detection
         
         try:
             start_time = time.time()
@@ -52,7 +56,7 @@ class AIDetectionEngine:
             
             detection = AIDetection(
                 event_id=event.id,
-                user_id=event.user_id,
+                user_id=user_id,
                 anomaly_score=analysis['anomaly_score'],
                 severity=analysis['severity'],
                 confidence=analysis['confidence'],
@@ -69,8 +73,9 @@ class AIDetectionEngine:
                 processing_time_ms=processing_time
             )
             
-            db.add(detection)
-            await db.flush()
+            async with db.begin_nested():
+                db.add(detection)
+                await db.flush()
             
             return detection
             

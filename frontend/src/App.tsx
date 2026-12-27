@@ -7,6 +7,9 @@ import Dashboard from './pages/Dashboard';
 import Detections from './pages/Detections';
 import WebhooksManagement from './pages/WebhooksManagement';
 import Analytics from './pages/Analytics';
+import IncidentsPage from './pages/IncidentsPage';
+import IncidentDetailPage from './pages/IncidentDetailPage';
+import VerifyEmailPage from './pages/VerifyEmailPage';
 
 function App() {
     return (
@@ -16,13 +19,17 @@ function App() {
                     <Routes>
                         <Route path="/login" element={<LoginPage />} />
                         <Route path="/signup" element={<SignupPage />} />
+                        <Route path="/verify-email" element={<VerifyEmailPage />} />
                         <Route element={<Layout />}>
-                            <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                            <Route path="/" element={<Navigate to="/incidents" replace />} />
+                            <Route path="/incidents" element={<IncidentsPage />} />
+                            <Route path="/incidents/:id" element={<IncidentDetailPage />} />
                             <Route path="/dashboard" element={<Dashboard />} />
                             <Route path="/detections" element={<Detections />} />
                             <Route path="/webhooks" element={<WebhooksManagement />} />
                             <Route path="/analytics" element={<Analytics />} />
                         </Route>
+                        <Route path="*" element={<Navigate to="/incidents" replace />} />
                     </Routes>
                 </div>
             </AuthProvider>
